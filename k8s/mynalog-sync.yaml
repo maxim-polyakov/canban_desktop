@@ -1,0 +1,94 @@
+# Мой Налог sync for Canban — local/public image only (no GHCR).
+# Credentials live in Secret mynalog-sync-credentials (not in git).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mynalog-sync
+  namespace: canban-desktop
+  labels:
+    app: mynalog-sync
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: mynalog-sync
+  template:
+    metadata:
+      labels:
+        app: mynalog-sync
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: NotIn
+                    values:
+                      - cp-baxic
+      containers:
+        - name: sync
+          image: grandvan/yookassa-to-mynalog:latest
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - secretRef:
+                name: mynalog-sync-credentials
+          env:
+            - name: MOY_NALOG_AUTH_METHOD
+              value: password
+            - name: TZ
+              value: Europe/Moscow
+            - name: SYNC_START_DATE
+              value: "2026-10-27T11:34:59Z"
+            - name: INCOME_DESCRIPTION_TEMPLATE
+              value: "Оплата Kanban: {payment_description}"
+            - name: PAYMENT_ID_PREFIX
+              value: kanban
+            - name: CRON_SCHEDULE
+              value: "*/5 * * * *"
+            - name: FNS_RETRY_SCHEDULE
+              value: "*/5 * * * *"
+            - name: REFUNDS_ENABLED
+              value: "false"
+            - name: BACKUP_TARGET
+              value: ""
+            - name: TELEGRAM_ADMIN_BOT_ENABLED
+              value: "false"
+            - name: TELEGRAM_CUSTOMER_RECEIPTS_ENABLED
+              value: "false"
+          resources:
+            requests:
+              cpu: 25m
+              memory: 96Mi
+            limits:
+              cpu: 500m
+              memory: 384Mi
+          volumeMounts:
+            - name: data
+              mountPath: /app/data
+            - name: logs
+              mountPath: /app/logs
+          startupProbe:
+            exec:
+              command: ["python", "/app/healthcheck.py"]
+            failureThreshold: 36
+            periodSeconds: 10
+          readinessProbe:
+            exec:
+              command: ["python", "/app/healthcheck.py"]
+            failureThreshold: 3
+            periodSeconds: 30
+          livenessProbe:
+            exec:
+              command: ["python", "/app/healthcheck.py"]
+            failureThreshold: 3
+            periodSeconds: 60
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: mynalog-sync-data
+        - name: logs
+          emptyDir:
+            sizeLimit: 256Mi

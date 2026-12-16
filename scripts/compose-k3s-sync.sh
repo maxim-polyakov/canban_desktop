@@ -806,6 +806,7 @@ for row in "${sync_services[@]}"; do
     -p='[{"op":"replace","path":"/spec/template/spec/nodeSelector","value":{"baxic.ru/workload-pool":"main"}}]' \
     >/dev/null
   "${kube[@]}" patch deployment "$deployment" -n "$namespace" --type merge \
+    -p '{"spec":{"template":{"metadata":{"labels":{"baxic.ru/workload-pool":"main"}},"spec":{"topologySpreadConstraints":[{"maxSkew":1,"topologyKey":"kubernetes.io/hostname","whenUnsatisfiable":"ScheduleAnyway","labelSelector":{"matchLabels":{"baxic.ru/workload-pool":"main"}}}]}}}}' \
     >/dev/null
 
   hostport_patch=$(
